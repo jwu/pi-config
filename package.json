@@ -23,7 +23,7 @@
     ]
   },
   "dependencies": {
-    "@johnnywu/pi-agent-profiles": "0.4.1"
+    "@johnnywu/pi-agent-profiles": "0.5.0"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "^1.6.0",

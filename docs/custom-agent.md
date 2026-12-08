@@ -43,7 +43,8 @@ debug: true
 | `tools`         | `[]`        | CSV，支持 `*` 通配符或 `+` / `-` 增减工具          |
 | `skills`        | `undefined` | CSV，支持 wildcard，如 `obsidian-*`                |
 | `models`        | optional    | CSV 模型 ID 或 `*` 通配符，当前会话默认使用首项     |
-| `thinking`      | `off`       | `off`、`minimal`、`low`、`medium`、`high`、`xhigh` |
+| `thinking`      | `thinkingLevels` 第一项，否则 `off` | `off`、`minimal`、`low`、`medium`、`high`、`xhigh`；`pi --agent` 把它设为当前会话的思考等级 |
+| `thinkingLevels` | 不限制 | 逗号分隔的可选思考等级，供 `subagent` / `hc_subagent` 的 `thinking` 参数选择；配置了 `thinking` 时它必须在列表内 |
 | `allowedAgents` | `undefined` | 会和实际存在的 agent 名称取交集                    |
 | `systemPrompt`  | `append`    | `append`、`replace` 或 `replace-all`               |
 | `maxDepth`      | `10`        | 本 Agent 之下允许的子 Agent 层数，`0` 表示不能委派 |
