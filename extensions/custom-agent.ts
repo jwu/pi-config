@@ -21,6 +21,7 @@ import {
   type AgentSource,
   type DelegationScope,
 } from '@johnnywu/pi-agent-profiles';
+import { agentThinkingEvent, type AgentThinking } from './thk-lv.ts';
 
 interface CustomAgentSystemPromptBridge {
   getPrompt?: (basePrompt: string, options?: BuildSystemPromptOptions) => string | undefined;
@@ -152,6 +153,7 @@ export default function (pi: ExtensionAPI): void {
     activeAgent = undefined;
     warnedSkills.clear();
     pi.events.emit(delegationScopeEvent, {} satisfies DelegationScope);
+    pi.events.emit(agentThinkingEvent, undefined);
     startupError = undefined;
     promptBridge.getPrompt = undefined;
 
@@ -225,6 +227,11 @@ export default function (pi: ExtensionAPI): void {
     }
 
     pi.setThinkingLevel(agent.thinking);
+    pi.events.emit(agentThinkingEvent, {
+      name: agent.name,
+      thinking: agent.thinking,
+      thinkingLevels: agent.thinkingLevels,
+    } satisfies AgentThinking);
 
     let activeTools: string[] | undefined;
     if (agent.tools.length > 0) {

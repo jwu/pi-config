@@ -56,6 +56,14 @@ debug: true
 
 `tools: read, hc_*` 将当前会话的活跃工具设为匹配项。`tools: +grep, -write` 在当前活跃工具上增减精确名称。两种写法应分别使用，省略或留空时沿用当前工具。在 Herdr 中加载了 pi-herdr-agents（已注册 `hc_subagent`）时，`subagent` 还会选中 `hc_subagent`、`hc_renew`、`hc_read`、`hc_stop`、`hc_rm`，非空列表另加 `hc_send` 和 `hc_agents`，规则来自 `herdrAgentTools()`。找不到的名称或模式会发出警告。白名单没有任何匹配时，会清空活跃工具。
 
+## 自调思考等级
+
+[`thk-lv`](../extensions/thk-lv.ts) 注册 `thk_lv` 工具：`thk_lv({ action: 'get' })` 返回当前思考等级和可选等级，`thk_lv({ action: 'set', level })` 调整当前会话的思考等级。新等级从下一次模型请求起生效，包括同一轮里后续的步骤，并一直保持到再次修改；Pi 会按模型能力钳制，工具返回实际生效的等级。
+
+- 工具默认不启用，在 `tools` 中列出 `thk_lv`（或写 `+thk_lv`）才会出现。
+- `pi --agent` 加载的 Agent 配置了 `thinkingLevels` 时，`set` 只能选列表内的等级；未配置时任何等级都可以。
+- 由 `subagent` / `hc_subagent` 启动的子会话目前拿不到父级 profile 的 `thinkingLevels`，因此在子会话里不受限制。
+
 ## Skills 和系统提示词
 
 Pi 发现当前会话可用的技能，共享包按 `skills` 中的名称或 `*` 通配符筛选并提示缺失项。Pi 负责呈现技能说明。
