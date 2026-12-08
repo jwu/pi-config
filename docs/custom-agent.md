@@ -44,7 +44,7 @@ debug: true
 | `skills`        | `undefined` | CSV，支持 wildcard，如 `obsidian-*`                |
 | `models`        | optional    | CSV 模型 ID 或 `*` 通配符，当前会话默认使用首项     |
 | `thinking`      | `thinkingLevels` 第一项，否则 `off` | `off`、`minimal`、`low`、`medium`、`high`、`xhigh`；`pi --agent` 把它设为当前会话的思考等级 |
-| `thinkingLevels` | 不限制 | 逗号分隔的可选思考等级，供 `subagent` / `hc_subagent` 的 `thinking` 参数选择；配置了 `thinking` 时它必须在列表内 |
+| `thinkingLevels` | 不限制 | 逗号分隔的可选思考等级，约束 `subagent` / `hc_subagent` 的 `thinking` 参数和会话内的 `thk_lv`；配置了 `thinking` 时它必须在列表内 |
 | `allowedAgents` | `undefined` | 会和实际存在的 agent 名称取交集                    |
 | `systemPrompt`  | `append`    | `append`、`replace` 或 `replace-all`               |
 | `maxDepth`      | `10`        | 本 Agent 之下允许的子 Agent 层数，`0` 表示不能委派 |
@@ -61,8 +61,7 @@ debug: true
 [`thk-lv`](../extensions/thk-lv.ts) 注册 `thk_lv` 工具：`thk_lv({ action: 'get' })` 返回当前思考等级和可选等级，`thk_lv({ action: 'set', level })` 调整当前会话的思考等级。新等级从下一次模型请求起生效，包括同一轮里后续的步骤，并一直保持到再次修改；Pi 会按模型能力钳制，工具返回实际生效的等级。
 
 - 工具默认不启用，在 `tools` 中列出 `thk_lv`（或写 `+thk_lv`）才会出现。
-- `pi --agent` 加载的 Agent 配置了 `thinkingLevels` 时，`set` 只能选列表内的等级；未配置时任何等级都可以。
-- 由 `subagent` / `hc_subagent` 启动的子会话目前拿不到父级 profile 的 `thinkingLevels`，因此在子会话里不受限制。
+- `pi --agent`、`subagent` 和 `hc_subagent` 启动的会话都以当前角色的 `thinkingLevels` 为准。角色配置了该字段时，`set` 只能选列表内的等级。未配置时可选任一有效等级。
 
 ## Skills 和系统提示词
 

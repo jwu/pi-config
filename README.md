@@ -12,7 +12,7 @@
 | System Prompt 追加 | `APPEND_SYSTEM.md` 会追加到 system prompt，例如约束 thinking 语言。已迁至 `dotfiles` 仓库。 |
 | 按键绑定 | `keybindings.json` 将剪贴板粘贴映射到 `Ctrl+Shift+V`，并将全屏模式的历史搜索改为 `Ctrl+F`。已迁至 `dotfiles` 仓库。 |
 | 当前会话 Agent | [`custom-agent`](extensions/custom-agent.ts) 让 `pi --agent <name>` 在当前 session 加载 Markdown Agent，支持工具白名单、模型、思考等级、Skill 与 system prompt 模式。 |
-| 自调思考等级 | [`thk-lv`](extensions/thk-lv.ts) 注册 `thk_lv` 工具，让 Agent 在会话中查看（`get`）或调整（`set`）自己的思考等级，新等级从下一次模型请求起生效。工具默认不启用，需在 Agent 的 `tools` 中列出；`pi --agent` 下受 `thinkingLevels` 限制。 |
+| 自调思考等级 | [`thk-lv`](extensions/thk-lv.ts) 注册 `thk_lv` 工具，让 Agent 在会话中查看（`get`）或调整（`set`）自己的思考等级，新等级从下一次模型请求起生效。工具默认不启用，需在 Agent 的 `tools` 中列出；由 `pi --agent`、`subagent` 和 `hc_subagent` 启动的会话均受当前角色的 `thinkingLevels` 限制。 |
 | System Prompt 调试 | [`debug-system-prompt`](extensions/debug-system-prompt.ts) 会在外部编辑器中只读预览当前 session 的最终 system prompt。 |
 | 模糊文件补全 | [`fuzzy-at`](extensions/fuzzy-at.ts) 为 `@` 文件引用提供跨路径的 fuzzy 匹配、命中高亮与长路径折叠。 |
 | Herdr 会话分屏 | [`herdr-split`](extensions/herdr-split.ts) 在 Herdr 中通过 `/split` 与 `/vsplit` 打开分屏，并在其中 fork 当前 session。 |

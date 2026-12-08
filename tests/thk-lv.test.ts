@@ -1,4 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import thkLvExtension, { agentThinkingEvent } from '../extensions/thk-lv.ts';
 
 function load(supported: readonly string[] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh']) {
@@ -6,7 +10,9 @@ function load(supported: readonly string[] = ['off', 'minimal', 'low', 'medium',
   let level = 'off';
   const listeners = new Map<string, (payload: unknown) => void>();
   const notices: string[] = [];
+  let start: (() => Promise<void>) | undefined;
   const pi = {
+    on: (_name: 'session_start', handler: () => Promise<void>) => (start = handler),
     events: { on: (name: string, cb: (payload: unknown) => void) => listeners.set(name, cb) },
     registerTool: (definition: unknown) => (tool = definition),
     getThinkingLevel: () => level,
@@ -21,6 +27,7 @@ function load(supported: readonly string[] = ['off', 'minimal', 'low', 'medium',
   return {
     tool,
     notices,
+    start: () => start!(),
     emit: (payload: unknown) => listeners.get(agentThinkingEvent)?.(payload),
     get: () => call({ action: 'get' }),
     set: (requested?: string) => call({ action: 'set', level: requested }),
@@ -77,6 +84,69 @@ describe('thk-lv extension', () => {
     await extension.set('xhigh');
     expect(extension.level()).toBe('xhigh');
   });
+
+  test.each(['subagent', 'hc_subagent'])(
+    'enforces ticket limits in a %s child',
+    async (launcher) => {
+      const dir = await mkdtemp(join(tmpdir(), 'pi-thk-lv-'));
+      const previousArgv = process.argv;
+      const previousProfile = process.env.PI_SUBAGENT_PROFILE;
+      try {
+        process.argv = ['node', 'pi'];
+        delete process.env.PI_SUBAGENT_PROFILE;
+        if (launcher === 'subagent') {
+          const profilePath = join(dir, 'agent-profile.json');
+          await writeFile(
+            profilePath,
+            JSON.stringify({
+              name: 'ticket',
+              thinking: 'high',
+              thinkingLevels: ['high', 'xhigh'],
+            }),
+          );
+          process.env.PI_SUBAGENT_PROFILE = profilePath;
+        } else {
+          const filePath = join(dir, 'ticket.md');
+          const source =
+            '---\nname: ticket\ndescription: Ticket agent\nthinkingLevels: high, xhigh\n---\n';
+          await writeFile(filePath, source);
+          const digest = createHash('sha256').update(source).digest('hex');
+          process.argv.push('--hc-agent-profile', JSON.stringify({ filePath, digest, depth: 1 }));
+        }
+
+        const extension = load();
+        await extension.start();
+        extension.emit(undefined);
+        expect((await extension.get()).details.allowed).toEqual(['high', 'xhigh']);
+        await extension.set('high');
+        await expect(extension.set('low')).rejects.toThrow(
+          'Thinking level "low" is not allowed for agent "ticket"',
+        );
+        expect(extension.level()).toBe('high');
+        await extension.set('xhigh');
+        expect(extension.level()).toBe('xhigh');
+
+        if (launcher === 'hc_subagent') {
+          await writeFile(join(dir, 'ticket.md'), 'changed');
+          await extension.start();
+          await expect(extension.set('low')).rejects.toThrow(
+            'The HC agent definition changed after launch',
+          );
+          expect(extension.level()).toBe('xhigh');
+
+          process.argv[3] = JSON.stringify({ depth: 1 });
+          await extension.start();
+          await extension.set('low');
+          expect(extension.level()).toBe('low');
+        }
+      } finally {
+        process.argv = previousArgv;
+        if (previousProfile === undefined) delete process.env.PI_SUBAGENT_PROFILE;
+        else process.env.PI_SUBAGENT_PROFILE = previousProfile;
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+  );
 
   test('rejects set without a level or with an unknown level', async () => {
     await expect(load().set()).rejects.toThrow('thk_lv set requires a level.');

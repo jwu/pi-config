@@ -1,5 +1,11 @@
-import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
-import { selectAgentThinking, type AgentProfile } from '@johnnywu/pi-agent-profiles';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { parseArgs, type ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import {
+  parseAgentProfile,
+  selectAgentThinking,
+  type AgentProfile,
+} from '@johnnywu/pi-agent-profiles';
 
 /** custom-agent 在 session_start 时发出；payload 为当前代理的 thinking 配置，未使用代理时为 undefined。 */
 export const agentThinkingEvent = 'pi-config:agent-thinking';
@@ -25,13 +31,40 @@ const ThkLvParams = {
   additionalProperties: false,
 } as any;
 
+async function loadDelegatedThinking(): Promise<AgentThinking | undefined> {
+  // pi-subagents passes a snapshot of the profile it selected for this child.
+  const profilePath = process.env.PI_SUBAGENT_PROFILE;
+  if (profilePath) return JSON.parse(await readFile(profilePath, 'utf8')) as AgentProfile;
+
+  // Pi flags are scoped to the registering extension. Parse the same CLI arguments
+  // to read the launch descriptor owned by pi-herdr-agents.
+  const flag = parseArgs(process.argv.slice(2)).unknownFlags.get('hc-agent-profile');
+  if (typeof flag !== 'string') return undefined;
+  const { filePath, digest } = JSON.parse(flag) as { filePath?: string; digest?: string };
+  if (!filePath) return undefined; // HC also launches children without a named role.
+  const source = await readFile(filePath, 'utf8');
+  if (createHash('sha256').update(source).digest('hex') !== digest) {
+    throw new Error('The HC agent definition changed after launch. Start a new child.');
+  }
+  return parseAgentProfile(source, filePath);
+}
+
 export default function (pi: ExtensionAPI): void {
   let agent: AgentThinking | undefined;
+  let delegatedAgent: AgentThinking | undefined;
+  let profileError: Error | undefined;
   pi.events.on(agentThinkingEvent, (payload) => {
     agent = payload as AgentThinking | undefined;
   });
-
-  const allowed = () => agent?.thinkingLevels ?? [...levels];
+  pi.on('session_start', async () => {
+    delegatedAgent = undefined;
+    profileError = undefined;
+    try {
+      delegatedAgent = await loadDelegatedThinking();
+    } catch (error) {
+      profileError = new Error(`Could not load delegated thinking limits: ${String(error)}`);
+    }
+  });
 
   pi.registerTool({
     name: 'thk_lv',
@@ -52,16 +85,18 @@ export default function (pi: ExtensionAPI): void {
       _onUpdate,
       ctx,
     ) {
+      if (profileError) throw profileError;
+      const profile = delegatedAgent ?? agent;
       if (params.action === 'get') {
         const current = pi.getThinkingLevel();
-        const text = `Thinking level: ${current}. Allowed levels: ${allowed().join(', ')}.`;
-        return { content: [{ type: 'text', text }], details: { current, allowed: allowed() } };
+        const allowed = profile?.thinkingLevels ?? [...levels];
+        const text = `Thinking level: ${current}. Allowed levels: ${allowed.join(', ')}.`;
+        return { content: [{ type: 'text', text }], details: { current, allowed } };
       }
 
       if (!params.level) throw new Error('thk_lv set requires a level.');
-      // An agent's thinkingLevels limits the choice; without a profile any level is accepted.
       const requested = selectAgentThinking(
-        agent ?? { name: 'session', thinking: 'off' },
+        profile ?? { name: 'session', thinking: 'off' },
         params.level,
       )!;
       const previous = pi.getThinkingLevel();
