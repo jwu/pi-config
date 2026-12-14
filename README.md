@@ -2,7 +2,7 @@
 
 一套用于 [Pi](https://github.com/badlogic/pi-mono) 的个人配置：提供自定义扩展、主题、Agent、Skill 和 Prompt，并以 Bun 管理开发与测试。
 
-> 配置默认假定仓库位于 `~/bin/pi-config`：Pi 的 `settings.json` 用这个路径把 `extensions/` 活加载进来，而那份文件由 [`jwu/dotfiles`](https://github.com/jwu/dotfiles) 的 chezmoi 源渲染。若放在其他位置，请改那边的 `create_settings.json.tmpl`。
+> [dotfiles](https://github.com/jwu/dotfiles) 默认通过 `packages` 加载 `npm:@johnnywu/pi-config`，本地开发目录可以任选。
 
 ## 特性
 
@@ -21,6 +21,8 @@
 | 文件阅读增强 | [`read`](extensions/read.ts) 优化 `read` 调用、代码高亮和折叠状态下的文件预览。 |
 | 终端状态反馈 | [`terminal-signals`](extensions/terminal-signals.ts) 在 Agent 工作期间发送终端进度信号，并更新终端标签动画。 |
 | 剪贴板回传 | [`clipboard-osc52`](extensions/clipboard-osc52.ts) 让 pi 的复制在交互式终端里额外走 OSC 52，把内容送到客户端所在机器的剪贴板，而不是只写远端剪贴板。 |
+| Orca 扩展 | [`local-orca-extensions`](extensions/local-orca-extensions.ts) 仅在与 Orca 技能相同的会话中，按全局 `extensions` 的精确排除规则依次导入 Orca 管理的 `orca-agent-status.ts`、`orca-prefill.ts`、`orca-titlebar-spinner.ts`。缺失的文件会跳过，未排除的文件仍交给 Pi 自动发现。 |
+| Orca 技能 | [`local-orca-skills`](extensions/local-orca-skills.ts) 配合 dotfiles 的三条 `skills` 排除规则，仅在 `ORCA_STRUCTURED_SESSION` 或 `ORCA_TERMINAL_HANDLE` 有值时加载 `~/.agents/skills/` 下的 `orca-cli`、`orca-computer-use` 和 `orchestration`。缺失的文件会跳过，`--no-skills` 和 `-ns` 仍然有效。 |
 | 工作流资源 | 内置提交 Prompt、编码与 Neovim Skill，以及多种可复用 Agent。 |
 
 ## 前置条件
@@ -32,58 +34,30 @@
 
 ## 安装与同步
 
-本仓库现在只管一件事：**扩展工程本身**。
+dotfiles 用 chezmoi 管理 `~/.pi/agent/`。新机器由 `create_settings.json.tmpl` 初始化设置，macOS 和 Linux 每次 `chezmoi apply` 还会同步受管字段，包括 `packages` 和 Orca 技能排除规则。其他本机技能设置会保留。
 
-配置全部迁到了 [`jwu/dotfiles`](https://github.com/jwu/dotfiles) 的 chezmoi 源：
-`agents/`、`prompts/`、`skills/`、`themes/`、`keybindings.json`、`APPEND_SYSTEM.md` 由
-`chezmoi apply` 同步到 `~/.pi/agent/`；`settings.json` 与 `mcp.json` 是 `create_` 目标，只在目标
-不存在时初始化一次，之后 Pi 自己回写的内容不会再被覆盖。**不要再从这个仓库复制任何配置**：
-两边都以为自己拥有同一批文件。
+macOS / Linux 先安装包含加载器的 npm 包，再执行 `chezmoi apply`。同步脚本检查已安装的加载器，按需增删三条 `-~/.pi/agent/extensions/orca-….ts` 规则，其他扩展设置保持原顺序。更新 Orca 后可重启 Pi 或执行 `/reload`。如果降级或重装 pi-config 导致加载器消失，重新同步以恢复 Pi 默认发现。仅撤销三条规则也可即时回退到默认发现，下次同步会再次检查加载器。
 
-`extensions/` 也不需要复制：`settings.json` 的 `extensions` 字段把它 live 加载进 Pi。npm 插件
-同样不需要手动装：Pi 首次启动时会按 `settings.json` 的 `packages` 自行安装。
+用 `node tests/orca-discovery.mjs` 在临时 HOME 中验证发现与重载。传入本机 Pi 的 `dist/index.js` 和 `~/.pi/agent/extensions` 两个路径，还会复制三个 Orca 原文件，使用本地回环 HTTP 服务和模拟 UI 验证状态、预填与标题。
 
-### 通过 npm 安装扩展
+### 安装与更新扩展
 
 ```bash
 pi install npm:@johnnywu/pi-config
+pi update npm:@johnnywu/pi-config
 ```
 
-npm 包会加载 `extensions/`。如果已经通过 Pi 设置加载本地 checkout 的同一组扩展，请在两种安装方式中选一种。
+npm 包加载整个 `extensions/`。先更新到包含新扩展的版本，再同步 dotfiles 并执行 `/reload`。使用本地 checkout 时避免同时加载 npm 包中的同一组扩展。
 
-### 克隆与安装依赖
+### 克隆与安装开发依赖
 
 ```bash
-# 固定到模板渲染出的位置
-mkdir -p ~/bin
-git clone git@github.com:jwu/pi-config.git ~/bin/pi-config
-cd ~/bin/pi-config
-
-# 安装开发依赖（扩展的 typecheck 与测试）
+git clone git@github.com:jwu/pi-config.git
+cd pi-config
 bun install
 ```
 
-本仓库**不再部署任何文件**，也没有部署脚本：dotfiles 那边渲染出的 `extensions` 用绝对路径
-指向 `~/bin/pi-config/extensions`，所以仓库待在 `~/bin/pi-config` 就行。部署配置请去 dotfiles
-仓库跑 `chezmoi apply`。
-
-`settings.json` 与 `mcp.json` 由 dotfiles 的 `create_` 目标初始化，所以源里那份是**新机器的
-初始值**：`packages` 用 npm 包名，Unix 与 Windows 的 `extensions` 路径各按平台渲染。落地之后
-它们归 Pi 管，要改 `packages` 或 MCP server 得手工同步回 dotfiles 源，否则下次装机又是旧值。
-
-`extensions-settings/` 留在仓库里**只是参考模板**（想知道插件设置有哪些时对照用），不部署。
-
-### 更新
-
-```bash
-cd ~/bin/pi-config
-git pull
-bun install     # 仅在依赖有变化时需要
-```
-
-配置文件的更新走 dotfiles：`chezmoi apply`。随后在 Pi 内执行 `/reload`。`extensions/` 由
-`settings.json` 指向仓库目录，是即时加载的，修改扩展本身不需要重新部署。`settings.json` 与
-`mcp.json` 是 `create_` 目标，`apply` 不会碰盘上已有的那两份——**改源不等于改本机**，要手工同步。
+`extensions-settings/` 仅提供参考模板。
 
 ### 启用可选扩展
 
@@ -92,7 +66,6 @@ bun install     # 仅在依赖有变化时需要
 ```json
 {
   "extensions": [
-    "~/bin/pi-config/extensions",
     "~/bin/pi-config/extensions-optional"
   ]
 }
