@@ -4,6 +4,8 @@
 
 > [dotfiles](https://github.com/jwu/dotfiles) 默认通过 `packages` 加载 `npm:@johnnywu/pi-config`，本地开发目录可以任选。
 
+[我的 Pi 配置](https://jwu.github.io/setup/pi/)里有扩展配置和终端操作演示。
+
 ## 特性
 
 | 功能 | 内容 |
