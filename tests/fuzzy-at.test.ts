@@ -87,6 +87,7 @@ describe('fuzzy @ autocomplete helpers', () => {
     );
 
     expect(item.value).toBe('@my/path/foobar.md');
+    expect(item).toHaveProperty('trigger', '@');
     expect(item.label).toBe(
       '<accent>m</accent>y/<accent>p</accent>ath/<accent>f</accent>oobar.md',
     );
@@ -129,6 +130,13 @@ describe('fuzzy @ autocomplete helpers', () => {
       { label: '.github/', description: undefined },
       { label: '.github/ISSUE_TEMPLATE/bug_report.yml', description: undefined },
     ]);
+  });
+
+  test('keeps the trigger of delegated suggestions so the editor can drop the @', () => {
+    const builtin = { value: '@src/main.ts', label: 'main.ts', trigger: '@' };
+    const suggestions = toSinglePathAtSuggestions({ prefix: '@', items: [builtin] }, (text) => text);
+
+    expect(suggestions.items[0]).toHaveProperty('trigger', '@');
   });
 
   test('does not wrap selected fuzzy @ rows with selected text color over match highlights', () => {

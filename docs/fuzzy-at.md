@@ -278,13 +278,16 @@ AutocompleteItem = {
 
 ## Completion behavior
 
-候选项的 `value` 仍是可插入路径：
+候选项的 `value` 是带 `@` 的路径，`trigger` 标明开头的 `@` 只用于唤出补全：
 
 ```ts
-value: quoteCompletionPath(match.path, quoted);
+value: quoteCompletionPath(match.path, quoted),
+trigger: '@',
 ```
 
-路径含空格或用户正在使用 quoted token 时，会生成：
+pi 1.11.0 起，编辑器选中候选后会去掉 `trigger`，输入框里只留下 `my/path/file.md`。这一点是必须的：从该版本起 `read` 等文件工具不再去掉路径开头的 `@`，`@my/path/file.md` 会报 `ENOENT`。更早的 pi 会忽略 `trigger`，仍插入 `@my/path/file.md`。
+
+路径含空格或用户正在使用 quoted token 时，`value` 为：
 
 ```text
 @"my path/file.md"

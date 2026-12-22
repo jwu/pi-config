@@ -72,6 +72,8 @@ interface FuzzyAtPathMeta {
 }
 
 interface FuzzyAtAutocompleteItem extends AutocompleteItem {
+  // pi 1.11.0 起的字段：value 开头仅用于唤出补全的字符，选中后由编辑器去掉。旧版会忽略。
+  trigger?: string;
   [FUZZY_AT_PATH_META]: FuzzyAtPathMeta;
 }
 
@@ -580,6 +582,7 @@ function toAutocompleteItem(
 ): AutocompleteItem {
   const item: FuzzyAtAutocompleteItem = {
     value: quoteCompletionPath(match.path, quoted),
+    trigger: '@',
     label: highlightPositions(match.path, match.positions, 0, highlightStyle),
     [FUZZY_AT_PATH_META]: {
       path: match.path,
