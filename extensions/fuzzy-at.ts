@@ -327,10 +327,12 @@ function filterFuzzyPaths(paths: string[], query: string, limit = MAX_SUGGESTION
 }
 
 function quoteCompletionPath(path: string, quoted: boolean): string {
-  if (quoted || /\s/.test(path)) {
-    return `@"${path.replace(/"/g, '\\"')}"`;
+  // Pi 1.11 removes the trigger. Keep a leading ! or /command from running on submit.
+  const text = path.startsWith('!') ? `./${path}` : path;
+  if (quoted || /\s/.test(text) || /^\/[^/]+$/.test(text)) {
+    return `@"${text.replace(/"/g, '\\"')}"`;
   }
-  return `@${path}`;
+  return `@${text}`;
 }
 
 function accentAnsi(text: string): string {

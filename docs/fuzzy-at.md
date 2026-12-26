@@ -293,7 +293,9 @@ pi 1.11.0 起，编辑器选中候选后会去掉 `trigger`，输入框里只留
 @"my path/file.md"
 ```
 
-否则生成：
+编辑器移除 `@` 后，行首的 `!` 和 `/` 可能触发命令。补全会把 `!example.txt` 写成 `./!example.txt`，把 `/export` 这类单段绝对路径写成 `"/export"`。文件名自身的 `@` 会保留，例如 `@@types/a.ts` 在输入框里显示为 `@types/a.ts`。
+
+普通相对路径生成：
 
 ```text
 @my/path/file.md
@@ -326,6 +328,7 @@ applyCompletion(lines, cursorLine, cursorCol, item, prefix) {
 - 选中行不覆盖 match highlight；
 - finder path normalize / dedupe / stable sort；
 - quoted completion value；
+- 保留文件名中的 `@`，防止 `!`、`!!` 和单段绝对路径被当作命令执行；
 - finder fallback 顺序。
 
 运行：
@@ -337,19 +340,8 @@ bun test tests/fuzzy-at.test.ts
 项目级验证：
 
 ```bash
-bun run format:check
-bun test
+bun run lint
 ```
-
-截至最近验证：
-
-```text
-bun run format:check ✅
-bun test ✅ 46 pass
-bun tsc --noEmit --ignoreConfig ... extensions/fuzzy-at.ts ✅
-```
-
-`bun run typecheck` 当前会因为既有的 `extensions/terminal-signals.ts` 中 `SessionSwitchEvent/session_switch` 类型问题失败；和 `fuzzy-at.ts` 无关。
 
 ## Usage
 

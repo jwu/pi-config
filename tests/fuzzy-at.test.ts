@@ -173,6 +173,17 @@ describe('fuzzy @ autocomplete helpers', () => {
     expect(quoteCompletionPath('my/path/foobar.md', true)).toBe('@"my/path/foobar.md"');
   });
 
+  test('keeps paths literal after the editor removes the @ trigger', () => {
+    expect(quoteCompletionPath('!example.txt', false)).toBe('@./!example.txt');
+    expect(quoteCompletionPath('!!dir/', false)).toBe('@./!!dir/');
+    expect(quoteCompletionPath('!my file', false)).toBe('@"./!my file"');
+    expect(quoteCompletionPath('!dir/', true)).toBe('@"./!dir/"');
+    expect(quoteCompletionPath('/export', false)).toBe('@"/export"');
+    expect(quoteCompletionPath('/src/main.ts', false)).toBe('@/src/main.ts');
+    expect(quoteCompletionPath('@types/a.ts', false)).toBe('@@types/a.ts');
+    expect(quoteCompletionPath('src/!example.txt', false)).toBe('@src/!example.txt');
+  });
+
   test('uses snacks finder command fallback order and includes hidden files', () => {
     const commands = buildFinderCommands();
     expect(commands.map((command) => command.cmd)).toEqual(['fd', 'fdfind', 'rg', 'find']);
