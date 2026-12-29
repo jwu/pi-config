@@ -254,6 +254,59 @@ function formatSkillReadCall(
   return `${theme.fg('toolTitle', theme.bold('read skill'))} ${theme.fg('accent', classification.label)}${formatReadLineRange(args, theme)}${expandHint}`;
 }
 
+const PREVIEW_LINES = 10;
+
+interface ReadPreview {
+  output: string;
+  lang: string;
+  colors: Theme['colors'];
+  displayLines: string[];
+  remaining: number;
+}
+
+class ReadResultText extends Text {
+  private preview?: ReadPreview;
+
+  private readonly highlight: typeof highlightCode;
+
+  constructor(highlight = highlightCode) {
+    super('', 0, 0);
+    this.highlight = highlight;
+  }
+
+  override invalidate(): void {
+    // Pi invalidates the UI after loading deferred syntax grammars.
+    this.preview = undefined;
+    super.invalidate();
+  }
+
+  readLines(output: string, lang: string | undefined, expanded: boolean, theme: Theme) {
+    const cached = this.preview;
+    // Pi passes a stable theme proxy. Its colors change with the active theme.
+    if (
+      !expanded &&
+      cached &&
+      cached.lang === lang &&
+      cached.output === output &&
+      cached.colors === theme.colors
+    ) {
+      return cached;
+    }
+
+    // A later line can change the syntax of a visible line (e.g. an arrow
+    // function). Highlight with full context, retaining only the preview rows.
+    const lines = trimTrailingEmptyLines(
+      lang ? this.highlight(replaceTabs(output), lang) : output.split('\n'),
+    );
+    const displayLines = lines.slice(0, PREVIEW_LINES);
+    const remaining = lines.length - displayLines.length;
+    this.preview = lang
+      ? { output, lang, colors: theme.colors, displayLines, remaining }
+      : undefined;
+    return expanded ? { displayLines: lines, remaining: 0 } : { displayLines, remaining };
+  }
+}
+
 function formatReadResult(
   args: ReadArgsLike | undefined,
   result: ReadResultLike,
@@ -263,6 +316,7 @@ function formatReadResult(
   cwd: string,
   isError: boolean,
   keyHint: KeyHintFn,
+  component = new ReadResultText(),
 ): string {
   // 1.6.0 起，Pi 在内置 read 的 details 里标记“当前模型不支持图像输入”，
   // 并在 TUI 显示提示。这里覆盖了 renderResult，必须自己补上这条提示。
@@ -283,11 +337,7 @@ function formatReadResult(
   const rawPath = getReadArgPath(args);
   const output = getTextOutput(result, showImages);
   const lang = rawPath ? getLanguageFromPath(rawPath) : undefined;
-  const renderedLines = lang ? highlightCode(replaceTabs(output), lang) : output.split('\n');
-  const lines = trimTrailingEmptyLines(renderedLines);
-  const maxLines = options.expanded ? lines.length : 10;
-  const displayLines = lines.slice(0, maxLines);
-  const remaining = lines.length - maxLines;
+  const { displayLines, remaining } = component.readLines(output, lang, options.expanded, theme);
   let text = `\n${displayLines
     .map((line) => (lang ? replaceTabs(line) : theme.fg('toolOutput', replaceTabs(line))))
     .join('\n')}`;
@@ -331,6 +381,7 @@ export const __testing = {
   getPiDocsClassification,
   getReadArgPath,
   getTextOutput,
+  ReadResultText,
   sanitizeDisplayText,
   stripAnsi,
   toPosixPath,
@@ -372,7 +423,9 @@ export default function (pi: ExtensionAPI): void {
     renderResult(result, options, theme, context) {
       const readContext = context as ReadRenderContextLike;
       const component =
-        readContext.lastComponent instanceof Text ? readContext.lastComponent : new Text('', 0, 0);
+        readContext.lastComponent instanceof ReadResultText
+          ? readContext.lastComponent
+          : new ReadResultText();
       component.setText(
         formatReadResult(
           readContext.args,
@@ -383,6 +436,7 @@ export default function (pi: ExtensionAPI): void {
           readContext.cwd,
           readContext.isError,
           readContext.keyHint,
+          component,
         ),
       );
       return component;

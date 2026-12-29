@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import * as path from 'node:path';
+import { highlightCode, initTheme } from '@earendil-works/pi-coding-agent';
 import { __testing } from '../extensions/read.ts';
 
 const {
@@ -43,6 +44,85 @@ describe('read extension helpers', () => {
       'hello',
     );
     expect(trimTrailingEmptyLines(['a', '', ''])).toEqual(['a']);
+  });
+
+  test('reuses only the same component’s collapsed code with unchanged syntax and colors', () => {
+    initTheme('dark', false);
+    const activeTheme = { ...theme, colors: {} };
+    const inputs: string[] = [];
+    const createComponent = () => new __testing.ReadResultText((input, lang) => {
+      inputs.push(input);
+      return highlightCode(input, lang);
+    });
+    const component = createComponent();
+    const start = 'const a = 1;\n'.repeat(9) + 'const fn = (\n';
+    const arrow = start + 'x: number\n) => x;\n\n';
+    const changed = start + 'x\n);\n\n';
+    const check = (code: string, lang = 'typescript', expanded = false, owner = component) => {
+      const full = trimTrailingEmptyLines(highlightCode(code, lang));
+      const { displayLines, remaining } = owner.readLines(code, lang, expanded, activeTheme as never);
+      expect(displayLines).toEqual(expanded ? full : full.slice(0, 10));
+      expect(remaining).toBe(expanded ? 0 : full.length - 10);
+    };
+    check(arrow);
+    check(arrow);
+    expect(inputs).toEqual([arrow]);
+    check(changed);
+    check(changed, 'javascript');
+    expect(inputs).toHaveLength(3);
+    initTheme('light', false);
+    try {
+      activeTheme.colors = {};
+      check(changed, 'javascript');
+      component.invalidate();
+      check(changed, 'javascript');
+      check(changed, 'javascript', false, createComponent());
+      check(changed, 'javascript', true);
+      check(changed, 'javascript');
+      expect(inputs).toHaveLength(7);
+    } finally {
+      initTheme('dark', false);
+    }
+  });
+
+  test('keeps blank preview rows, tabs, counts and warnings when collapsing code', () => {
+    initTheme('dark', false);
+    const text = '\tconst value = 1;\r\n'.repeat(8) + '\n\n\n  \n\n';
+    const component = new __testing.ReadResultText();
+    const render = (expanded: boolean, model = 'model') =>
+      formatReadResult(
+        { path: 'file.ts' },
+        {
+          content: [{ type: 'text', text }],
+          details: {
+            truncation: {
+              truncated: true,
+              truncatedBy: 'lines',
+              outputLines: 14,
+              totalLines: 20,
+              maxLines: 14,
+            } as never,
+            imageUnsupportedByModel: model,
+          },
+        },
+        { expanded } as never,
+        theme as never,
+        true,
+        '/repo',
+        false,
+        () => 'ctrl+o to expand',
+        component,
+      );
+    const warnings =
+      '\n[Truncated: showing 14 of 20 lines (14 line limit)]\n[model does not support images; it saw a placeholder instead]';
+    const full = trimTrailingEmptyLines(
+      highlightCode(text.replace(/\t/g, '   ').replace(/\r/g, ''), 'typescript'),
+    );
+    expect(render(false)).toBe(
+      `\n${full.slice(0, 10).join('\n')}\n... (2 more lines, ctrl+o to expand)${warnings}`,
+    );
+    expect(render(false, 'new-model')).toContain('[new-model does not support images');
+    expect(render(true)).toBe(`\n${full.join('\n')}${warnings}`);
   });
 
   test('formats line ranges', () => {
